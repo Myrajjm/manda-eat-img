@@ -196,7 +196,13 @@ def stats(mid):
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "stats":
-        print(json.dumps({m: stats(m) for m in sys.argv[2:]}, ensure_ascii=False)); sys.exit(0)
+        res = {}
+        for m in sys.argv[2:]:
+            try:
+                res[m] = stats(m)
+            except RuntimeError as e:  # 例如貼文已在 IG 刪除
+                res[m] = {"error": "IG 上找不到這篇（可能已刪除）" if "error_subcode\":33" in str(e) else str(e)[:200]}
+        print(json.dumps(res, ensure_ascii=False)); sys.exit(0)
     if len(sys.argv) < 4 or sys.argv[1] not in ("prepare", "publish"):
         raise SystemExit(__doc__)
     post = json.load(open(sys.argv[2], encoding="utf-8"))
