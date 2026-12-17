@@ -7,7 +7,8 @@
   python3 tools/publish.py stats MEDIA_ID [MEDIA_ID ...]       # 抓發布後數據，輸出 {media_id: stats}
   python3 tools/publish.py audience                            # 抓帳號粉絲數與粉絲上線時段（台北時間 0-23 點）
 
-POST.json 是工作台 posts 集合裡的一篇（data 欄位），IMG 依 imgs 的順序給原始圖檔。
+POST.json 是工作台 posts 集合裡的一篇（data 欄位），IMG 依 imgs 的順序給圖檔：
+那張若有 out（工作台輸出的成品圖資產），就給成品圖，程式不再調色；沒有 out 才給原圖 img，由程式照 fx 調色。
 權杖讀環境變數 IG_ACCESS_TOKEN（系統用戶權杖，走 graph.facebook.com）。
 輸出最後一行是 JSON 結果：{"ok":true,"media_id":...,"permalink":...}。
 """
@@ -75,7 +76,10 @@ def prepare(post, files):
     paths, ratio = [], None
     for i, (it, fn) in enumerate(zip(items, files), 1):
         im = ImageOps.exif_transpose(Image.open(fn))
-        im = css_filter(im, it.get("fx"))
+        if not it.get("out"):  # 成品圖已由工作台調好色，不再重算
+            im = css_filter(im, it.get("fx"))
+        else:
+            im = im.convert("RGB")
         im, r = fit_ratio(im, ratio)
         ratio = ratio or r
         p = os.path.join(out, f"{i}.jpg"); im.save(p, "JPEG", quality=92, optimize=True)
