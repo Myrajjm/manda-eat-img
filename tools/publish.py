@@ -200,7 +200,7 @@ def audience():
     ig = ig_user_id()
     b = api("GET", ig, fields="followers_count,media_count")
     out = {"followers": b.get("followers_count"), "media": b.get("media_count"),
-           "onlineByHour": None, "note": None, "at": int(time.time() * 1000), "src": "ig"}
+           "hours": None, "note": None, "at": int(time.time() * 1000), "src": "ig"}
     if (out["followers"] or 0) < 100:
         out["note"] = "粉絲未滿 100 人，IG 不提供粉絲上線時段"
         return out
@@ -209,11 +209,12 @@ def audience():
         vals = [v["value"] for v in d[0]["values"] if v.get("value")] if d else []
         if not vals:
             out["note"] = "IG 暫時沒有提供粉絲上線時段"; return out
-        last = vals[-1]  # key 是太平洋時間的小時，轉成台北時間（+16 小時，夏令時間 +15，這裡取 +16 近似）
-        hours = [0] * 24
-        for h, n in last.items():
-            hours[(int(h) + 16) % 24] += n
-        out["onlineByHour"] = hours
+        hours = [0.0] * 24  # key 視為 UTC 小時，轉成台北時間 +8；多日取平均
+        for day in vals:
+            for h, n in day.items():
+                hours[(int(h) + 8) % 24] += n / len(vals)
+        hours = [round(x) for x in hours]
+        out["hours"] = hours
     except RuntimeError as e:
         out["note"] = "沒有洞察權限" if "(#10)" in str(e) else str(e)[:200]
     return out
