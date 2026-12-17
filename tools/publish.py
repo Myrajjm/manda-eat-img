@@ -5,6 +5,7 @@
   python3 tools/publish.py prepare POST.json IMG1 [IMG2 ...]   # 只調色、輸出 JPEG 到 out/<id>/，不上傳
   python3 tools/publish.py publish POST.json IMG1 [IMG2 ...]   # 調色 → 推上 GitHub → 發 IG → 刪圖並清紀錄
   python3 tools/publish.py stats MEDIA_ID [MEDIA_ID ...]       # 抓發布後數據，輸出 {media_id: stats}
+  python3 tools/publish.py audience                            # 抓帳號粉絲數與粉絲上線時段（台北時間 0-23 點）
 
 POST.json 是工作台 posts 集合裡的一篇（data 欄位），IMG 依 imgs 的順序給原始圖檔。
 權杖讀環境變數 IG_ACCESS_TOKEN（系統用戶權杖，走 graph.facebook.com）。
@@ -194,7 +195,33 @@ def stats(mid):
     return st
 
 
+def audience():
+    """粉絲上線時段要洞察權限，而且 IG 規定粉絲 100 人以上才有；拿不到就是 null 並附原因。"""
+    ig = ig_user_id()
+    b = api("GET", ig, fields="followers_count,media_count")
+    out = {"followers": b.get("followers_count"), "media": b.get("media_count"),
+           "onlineByHour": None, "note": None, "at": int(time.time() * 1000), "src": "ig"}
+    if (out["followers"] or 0) < 100:
+        out["note"] = "粉絲未滿 100 人，IG 不提供粉絲上線時段"
+        return out
+    try:
+        d = api("GET", f"{ig}/insights", metric="online_followers", period="lifetime")["data"]
+        vals = [v["value"] for v in d[0]["values"] if v.get("value")] if d else []
+        if not vals:
+            out["note"] = "IG 暫時沒有提供粉絲上線時段"; return out
+        last = vals[-1]  # key 是太平洋時間的小時，轉成台北時間（+16 小時，夏令時間 +15，這裡取 +16 近似）
+        hours = [0] * 24
+        for h, n in last.items():
+            hours[(int(h) + 16) % 24] += n
+        out["onlineByHour"] = hours
+    except RuntimeError as e:
+        out["note"] = "沒有洞察權限" if "(#10)" in str(e) else str(e)[:200]
+    return out
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "audience":
+        print(json.dumps(audience(), ensure_ascii=False)); sys.exit(0)
     if len(sys.argv) >= 3 and sys.argv[1] == "stats":
         res = {}
         for m in sys.argv[2:]:
